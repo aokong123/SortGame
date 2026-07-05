@@ -49,6 +49,7 @@ class GameState {
         // 宝箱
         this.chest = {
             visible: false,
+            x: LAYOUT.CAULDRON_CENTER_X,
             y: 0,
             alpha: 1,
             scale: 1,
@@ -56,6 +57,13 @@ class GameState {
 
         // 通关统计
         this.levelStats = [];
+        // 奖励进度
+        this.chestCount = 0;
+        this.showFinalChest = false;
+        // 负体验优化
+        this.totalStepsUsed = 0;
+        this.ddaIntervened = false;
+        this.colorFailCount = {};
     }
 
     getActivePlatform() {

@@ -26,7 +26,7 @@ const LEVEL_CONFIGS = [
 ];
 
 const TOTAL_LEVELS = LEVEL_CONFIGS.length;
-const TOTAL_STEPS = 55;
+const TOTAL_STEPS = 65;
 
 // 布局坐标 (390x700 设计空间)
 const LAYOUT = {
@@ -37,7 +37,7 @@ const LAYOUT = {
     CAULDRON_HEIGHT: 90,
     CAULDRON_RIM_Y: 75,
     // 步数显示
-    STEPS_Y: 170,
+    STEPS_Y: 188,
     // 滚动区域
     SCROLL_TOP: 200,
     SCROLL_BOTTOM: 540,

@@ -139,7 +139,7 @@ class CauldronRenderer {
 
     _renderChest(ctx, state) {
         const chest = state.chest;
-        const cx = LAYOUT.CAULDRON_CENTER_X;
+        const cx = chest.x || LAYOUT.CAULDRON_CENTER_X;
         const cy = chest.y;
 
         ctx.save();

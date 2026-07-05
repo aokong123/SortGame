@@ -6,8 +6,16 @@ class UIRenderer {
         // 关卡指示
         this._renderLevel(ctx, state);
 
+        // 奖励进度条
+        this._renderProgressBar(ctx, state);
+
         // 滚动指示器
         this._renderScrollIndicator(ctx, scrollState);
+
+        // 通关大宝箱
+        if (state.showFinalChest) {
+            this._renderFinalChest(ctx, state);
+        }
 
         // 标题画面
         if (state.phase === 'title') {
@@ -19,8 +27,8 @@ class UIRenderer {
             this._renderGameOver(ctx, state);
         }
 
-        // 游戏胜利
-        if (state.phase === 'gameWin') {
+        // 游戏胜利（大宝箱模式下不显示旧的胜利画面）
+        if (state.phase === 'gameWin' && !state.showFinalChest) {
             this._renderGameWin(ctx, state);
         }
     }
@@ -59,6 +67,133 @@ class UIRenderer {
         ctx.fillText(`第 ${state.currentLevel + 1} / ${TOTAL_LEVELS} 关`, x, y);
         ctx.fillText(`药瓶数: ${state.slotCount}`, x, y + 18);
         ctx.restore();
+    }
+
+    _renderProgressBar(ctx, state) {
+        const barY = LAYOUT.CAULDRON_TOP_Y + LAYOUT.CAULDRON_HEIGHT + 3;
+        const barW = 130;
+        const barX = (DESIGN_W - barW) / 2;
+        const chestSize = 14;
+        const gap = (barW - chestSize * 6) / 5;
+
+        for (let i = 0; i < TOTAL_LEVELS; i++) {
+            const cx = barX + i * (chestSize + gap) + chestSize / 2;
+            const cy = barY + chestSize / 2;
+            const earned = i < state.chestCount;
+
+            ctx.save();
+            const boxW = chestSize * 0.75;
+            const boxH = chestSize * 0.5;
+            const boxY = cy + 2;
+
+            if (earned) {
+                const grad = ctx.createLinearGradient(0, boxY - boxH, 0, boxY);
+                grad.addColorStop(0, '#FFD700');
+                grad.addColorStop(1, '#B8860B');
+                ctx.fillStyle = grad;
+            } else {
+                ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            }
+            this._roundRect(ctx, cx - boxW / 2, boxY - boxH, boxW, boxH, 2);
+            ctx.fill();
+
+            if (earned) {
+                ctx.strokeStyle = '#FFD700';
+                ctx.lineWidth = 0.8;
+                this._roundRect(ctx, cx - boxW / 2, boxY - boxH, boxW, boxH, 2);
+                ctx.stroke();
+                ctx.fillStyle = '#FFF';
+                ctx.beginPath();
+                ctx.arc(cx, boxY - boxH + 1, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 0.8;
+                this._roundRect(ctx, cx - boxW / 2, boxY - boxH, boxW, boxH, 2);
+                ctx.stroke();
+            }
+
+            const lidW = boxW + 3;
+            const lidH = 4;
+            const lidY = boxY - boxH;
+            ctx.fillStyle = earned ? '#F0C040' : 'rgba(255,255,255,0.06)';
+            this._roundRect(ctx, cx - lidW / 2, lidY - lidH, lidW, lidH, 1.5);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    _renderFinalChest(ctx, state) {
+        // 半透明遮罩
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(0, 0, DESIGN_W, DESIGN_H);
+
+        const cx = DESIGN_W / 2;
+        const cy = DESIGN_H / 2;
+
+        // 大宝箱
+        const cw = 80;
+        const ch = 55;
+
+        // 光芒
+        const glowGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 80);
+        glowGrad.addColorStop(0, 'rgba(255,215,0,0.4)');
+        glowGrad.addColorStop(1, 'rgba(255,215,0,0)');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 80, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 箱体
+        const boxGrad = ctx.createLinearGradient(0, cy - ch / 2, 0, cy + ch / 2);
+        boxGrad.addColorStop(0, '#8B6914');
+        boxGrad.addColorStop(0.3, '#DAA520');
+        boxGrad.addColorStop(0.6, '#B8860B');
+        boxGrad.addColorStop(1, '#6B4E0A');
+        ctx.fillStyle = boxGrad;
+        this._roundRect(ctx, cx - cw / 2, cy - ch / 2, cw, ch, 8);
+        ctx.fill();
+
+        ctx.strokeStyle = '#FFD700';
+        ctx.lineWidth = 3;
+        this._roundRect(ctx, cx - cw / 2, cy - ch / 2, cw, ch, 8);
+        ctx.stroke();
+
+        // 箱盖
+        const lidGrad = ctx.createLinearGradient(0, cy - ch / 2 - 12, 0, cy - ch / 2 + 10);
+        lidGrad.addColorStop(0, '#DAA520');
+        lidGrad.addColorStop(0.5, '#F0C040');
+        lidGrad.addColorStop(1, '#B8860B');
+        ctx.fillStyle = lidGrad;
+        this._roundRect(ctx, cx - cw / 2 - 4, cy - ch / 2 - 12, cw + 8, 22, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#FFD700';
+        ctx.lineWidth = 2;
+        this._roundRect(ctx, cx - cw / 2 - 4, cy - ch / 2 - 12, cw + 8, 22, 8);
+        ctx.stroke();
+
+        // 锁扣
+        ctx.fillStyle = '#FFF';
+        ctx.beginPath();
+        ctx.arc(cx, cy - ch / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFD700';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // "恭喜通关！" 文字
+        ctx.fillStyle = '#FFD700';
+        ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('恭喜通关！', cx, cy + ch / 2 + 35);
+
+        // 点击提示
+        const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 600);
+        ctx.fillStyle = `rgba(255,255,255,${0.4 + pulse * 0.3})`;
+        ctx.font = '14px "Microsoft YaHei", sans-serif';
+        ctx.fillText('点击屏幕重新开始', cx, cy + ch / 2 + 62);
     }
 
     _renderScrollIndicator(ctx, scrollState) {

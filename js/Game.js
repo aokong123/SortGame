@@ -130,7 +130,9 @@ class Game {
     handleBackgroundClick(x, y) {
         if (this.state.phase === 'title') {
             this._startGame();
-        } else if (this.state.phase === 'gameOver' || this.state.phase === 'gameWin') {
+        } else if (this.state.phase === 'gameOver') {
+            this._restart();
+        } else if (this.state.phase === 'gameWin') {
             this._restart();
         }
     }
@@ -140,14 +142,26 @@ class Game {
         if (potion.state !== 'idle') return;
         if (this.state.remainingSteps <= 0) return;
 
+        // 自动归位：同一颜色失败≥3次，直接跳到正确位置
+        const failCount = this.state.colorFailCount[potion.color] || 0;
+        if (failCount >= 3) {
+            const correctIdx = this.state.targetSequence.indexOf(potion.color);
+            const platform = this.state.getActivePlatform();
+            if (!platform || platform.slots[correctIdx].potionId !== null) return;
+
+            this._autoPlacePotion(potion, correctIdx, platform);
+            return;
+        }
+
         const nextSlot = this.state.getNextEmptySlotIndex();
         if (nextSlot < 0) return;
 
-        const platform = this.state.getActivePlatform();
-        if (!platform) return;
+        const plat = this.state.getActivePlatform();
+        if (!plat) return;
 
         // 消耗步数
         this.state.remainingSteps--;
+        this.state.totalStepsUsed++;
         this.audio.playJump();
 
         // 检查步数警告
@@ -184,9 +198,9 @@ class Game {
             // 跳跃完成
             potion.state = 'onPlatform';
             potion.platformSlotIndex = nextSlot;
-            platform.slots[nextSlot].potionId = potion.id;
-            platform.slots[nextSlot].color = potion.color;
-            platform.filledCount++;
+            plat.slots[nextSlot].potionId = potion.id;
+            plat.slots[nextSlot].color = potion.color;
+            plat.filledCount++;
 
             // 晃动由 AnimFactory.createJump 的 onComplete 处理
 
@@ -205,6 +219,43 @@ class Game {
         });
     }
 
+    _autoPlacePotion(potion, slotIndex, platform) {
+        this.state.phase = 'animating';
+        this.audio.playJump();
+        // 不扣步数
+
+        const platY = this.state.getPlatformY(this.state.activePlatformIndex);
+        const slotWidth = (LAYOUT.PLATFORM_WIDTH - LAYOUT.PLATFORM_SLOT_PADDING * 2) / this.state.slotCount;
+        const targetX = LAYOUT.PLATFORM_LEFT + LAYOUT.PLATFORM_SLOT_PADDING + slotWidth * slotIndex + slotWidth / 2;
+        const targetY = platY + LAYOUT.PLATFORM_HEIGHT - 5;
+
+        const bottomIdx = this.state.bottomPotions.indexOf(potion);
+        if (bottomIdx >= 0) this.state.bottomPotions.splice(bottomIdx, 1);
+
+        const jumpAnim = AnimFactory.createJump(potion, potion.x, potion.y, targetX, targetY, 80);
+
+        this.animManager.clear();
+        this.animManager.enqueue(jumpAnim);
+        this.animManager.start(() => {
+            potion.state = 'onPlatform';
+            potion.platformSlotIndex = slotIndex;
+            platform.slots[slotIndex].potionId = potion.id;
+            platform.slots[slotIndex].color = potion.color;
+            platform.filledCount++;
+            // 自动归位不计入失败
+            this.state.colorFailCount[potion.color] = 0;
+
+            if (this.state.isPlatformFull()) {
+                this._validatePlatform();
+            } else {
+                this.state.phase = 'playing';
+                if (this.state.remainingSteps <= 0) {
+                    this._gameOver();
+                }
+            }
+        });
+    }
+
     // ==================== 校验逻辑 ====================
 
     _validatePlatform() {
@@ -212,19 +263,27 @@ class Game {
         const platform = this.state.getActivePlatform();
         const results = [];
 
+        // DDA 检查：累计步数超过预期1.2倍则放水
+        const DDA_EXPECTED = [5, 13, 21, 31, 41, 55];
+        const levelIdx = this.state.currentLevel;
+        const shouldIntervene = !this.state.ddaIntervened &&
+            this.state.totalStepsUsed > DDA_EXPECTED[levelIdx] * 1.2;
+
         for (let i = 0; i < platform.slots.length; i++) {
             const slot = platform.slots[i];
-            const isCorrect = slot.color === this.state.targetSequence[i] && !slot.isStain;
+            const isCorrect = shouldIntervene || (slot.color === this.state.targetSequence[i] && !slot.isStain);
             results.push({ index: i, color: slot.color, isCorrect });
+        }
+
+        if (shouldIntervene) {
+            this.state.ddaIntervened = true;
         }
 
         const allCorrect = results.every(r => r.isCorrect);
 
         if (allCorrect) {
-            // 全部正确 → 通关动画
             this._levelClear(results);
         } else {
-            // 有错误 → 破碎+推进
             this._shatterAndAdvance(results, platform);
         }
     }
@@ -271,6 +330,8 @@ class Game {
                         slot.isStain = true;
                         slot.color = r.color;
                         slot.potionId = null;
+                        // 记录失败次数（自动归位用）
+                        this.state.colorFailCount[r.color] = (this.state.colorFailCount[r.color] || 0) + 1;
                     }
                 }
 
@@ -457,6 +518,10 @@ class Game {
         // 阶段5：宝箱升起
         const chestRiseStart = cauldronMouthY + 10;
         const chestRiseEnd = cauldronMouthY - 60;
+        this.animManager.enqueue({
+            duration: 10,
+            onComplete: () => { this.state.chest.x = DESIGN_W / 2; },
+        });
         this.animManager.enqueue(
             AnimFactory.createChestRise(this.state.chest, chestRiseStart, chestRiseEnd, this.particles)
         );
@@ -468,14 +533,41 @@ class Game {
         // 阶段6：宝箱展示
         this.animManager.delay(ANIM.CLEAR_CHEST_HOLD);
 
-        // 阶段7：大锅从锅底下沉入地板
+        // 阶段7：宝箱缩小飞向进度条
+        this.animManager.enqueue({
+            duration: 500,
+            easing: Easing.easeInOutQuad,
+            onStart: () => {
+                this._flyChestStartX = this.state.chest.x || DESIGN_W / 2;
+                this._flyChestStartY = this.state.chest.y;
+            },
+            onUpdate: (t, et) => {
+                const targetIdx = this.state.chestCount;
+                const barW = 130;
+                const barX = (DESIGN_W - barW) / 2;
+                const chestSize = 14;
+                const gap = (barW - chestSize * TOTAL_LEVELS) / (TOTAL_LEVELS - 1);
+                const targetX = barX + targetIdx * (chestSize + gap) + chestSize / 2;
+                const targetY = LAYOUT.CAULDRON_TOP_Y + LAYOUT.CAULDRON_HEIGHT + 3 + chestSize / 2;
+
+                // 径直飞向目标（线性插值 X 和 Y）
+                this.state.chest.x = this._flyChestStartX + (targetX - this._flyChestStartX) * et;
+                this.state.chest.y = this._flyChestStartY + (targetY - this._flyChestStartY) * et;
+                this.state.chest.scale = 1.0 - 0.7 * et;
+                this.state.chest.alpha = 1 - et * 0.6;
+            },
+            onComplete: () => {
+                this.state.chest.visible = false;
+                this.state.chest.alpha = 1;
+                this.state.chest.scale = 1;
+                // 点亮进度条槽位
+                this.state.chestCount = Math.min(this.state.chestCount + 1, TOTAL_LEVELS);
+            },
+        });
+
+        // 阶段8：大锅从锅底下沉入地板
         this.animManager.enqueue(
             AnimFactory.createCauldronSink(this.state.cauldron)
-        );
-
-        // 阶段8：宝箱渐消
-        this.animManager.enqueue(
-            AnimFactory.createChestFade(this.state.chest)
         );
 
         // 阶段9：延迟
@@ -487,9 +579,15 @@ class Game {
         );
 
         this.animManager.start(() => {
+
             // 进入下一关或胜利
             if (this.state.currentLevel + 1 >= TOTAL_LEVELS) {
-                this._gameWin();
+                if (this.state.chestCount >= TOTAL_LEVELS) {
+                    this.state.showFinalChest = true;
+                    this.state.phase = 'gameWin';
+                } else {
+                    this._gameWin();
+                }
             } else {
                 this.state.currentLevel++;
                 this._initLevel();
@@ -616,6 +714,9 @@ class Game {
         this.state.cauldron.sinking = false;
         this.state.cauldron.sinkProgress = 0;
         this.state.chest.visible = false;
+        // 重置本关失败计数
+        this.state.colorFailCount = {};
+        this.state.ddaIntervened = false;
 
         // 重置滚动
         this.state.scrollState.offsetY = 0;
