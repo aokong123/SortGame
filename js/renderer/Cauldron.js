@@ -1,0 +1,193 @@
+class CauldronRenderer {
+    render(ctx, state) {
+        if (!state.cauldron.visible) return;
+
+        const cx = LAYOUT.CAULDRON_CENTER_X + state.cauldron.shakeX;
+        const baseY = state.cauldron.y + state.cauldron.shakeY;
+        const w = LAYOUT.CAULDRON_WIDTH;
+        const h = LAYOUT.CAULDRON_HEIGHT;
+
+        ctx.save();
+
+        // 锅身主体 - 金属质感
+        const bodyTop = baseY + 20;
+        const bodyBottom = baseY + h;
+        const bodyGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
+        bodyGrad.addColorStop(0, '#5a4a3a');
+        bodyGrad.addColorStop(0.15, '#8a7a6a');
+        bodyGrad.addColorStop(0.3, '#6b5b4b');
+        bodyGrad.addColorStop(0.5, '#9a8a7a');
+        bodyGrad.addColorStop(0.7, '#4a3a2a');
+        bodyGrad.addColorStop(1, '#3a2a1a');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        this._cauldronPath(ctx, cx, bodyTop, w, h - 20, w * 0.65);
+        ctx.fill();
+
+        // 锅身边框
+        ctx.strokeStyle = 'rgba(200,170,130,0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        this._cauldronPath(ctx, cx, bodyTop, w, h - 20, w * 0.65);
+        ctx.stroke();
+
+        // 锅口内壁
+        const rimWidth = w * 0.9;
+        const rimGrad = ctx.createRadialGradient(cx, baseY + 18, rimWidth * 0.05, cx, baseY + 15, rimWidth * 0.45);
+        rimGrad.addColorStop(0, '#2a1a0a');
+        rimGrad.addColorStop(0.4, '#1a0a00');
+        rimGrad.addColorStop(0.7, '#0a0500');
+        rimGrad.addColorStop(1, '#000000');
+        ctx.fillStyle = rimGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 18, rimWidth / 2, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 锅口外缘
+        const rimOuterGrad = ctx.createLinearGradient(0, baseY + 8, 0, baseY + 28);
+        rimOuterGrad.addColorStop(0, '#c8b898');
+        rimOuterGrad.addColorStop(0.3, '#a89878');
+        rimOuterGrad.addColorStop(0.5, '#d8c8a8');
+        rimOuterGrad.addColorStop(0.7, '#887868');
+        rimOuterGrad.addColorStop(1, '#685848');
+        ctx.strokeStyle = rimOuterGrad;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 18, rimWidth / 2 + 1, 12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 锅沿高光
+        ctx.strokeStyle = 'rgba(255,240,220,0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, baseY + 18, rimWidth / 2 - 2, -Math.PI * 0.7, -Math.PI * 0.3);
+        ctx.stroke();
+
+        // 把手 (左)
+        this._drawHandle(ctx, cx - w / 2 - 5, bodyTop + 20, -1);
+        // 把手 (右)
+        this._drawHandle(ctx, cx + w / 2 + 5, bodyTop + 20, 1);
+
+        // 锅脚 (三条)
+        const footBase = bodyBottom;
+        for (let i = -1; i <= 1; i++) {
+            this._drawFoot(ctx, cx + i * w * 0.22, footBase);
+        }
+
+        ctx.restore();
+
+        // 宝箱渲染
+        if (state.chest.visible) {
+            this._renderChest(ctx, state);
+        }
+    }
+
+    _drawHandle(ctx, x, y, dir) {
+        ctx.save();
+        ctx.strokeStyle = '#6a5a4a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, 12, -Math.PI / 2 * dir, Math.PI / 2 * dir);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(200,180,150,0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    _drawFoot(ctx, x, y) {
+        ctx.save();
+        const footGrad = ctx.createLinearGradient(0, y, 0, y + 10);
+        footGrad.addColorStop(0, '#5a4a3a');
+        footGrad.addColorStop(1, '#2a1a0a');
+        ctx.fillStyle = footGrad;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y);
+        ctx.lineTo(x + 6, y);
+        ctx.lineTo(x + 3, y + 10);
+        ctx.lineTo(x - 3, y + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    _cauldronPath(ctx, cx, topY, w, h, bottomW) {
+        const halfTop = w / 2;
+        const halfBottom = bottomW / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - halfTop, topY);
+        ctx.lineTo(cx + halfTop, topY);
+        ctx.quadraticCurveTo(cx + halfTop + 5, topY + h * 0.5, cx + halfBottom, topY + h);
+        ctx.quadraticCurveTo(cx, topY + h + 5, cx - halfBottom, topY + h);
+        ctx.quadraticCurveTo(cx - halfTop - 5, topY + h * 0.5, cx - halfTop, topY);
+        ctx.closePath();
+    }
+
+    _renderChest(ctx, state) {
+        const chest = state.chest;
+        const cx = LAYOUT.CAULDRON_CENTER_X;
+        const cy = chest.y;
+
+        ctx.save();
+        ctx.globalAlpha = chest.alpha;
+        ctx.translate(cx, cy);
+        ctx.scale(chest.scale, chest.scale);
+
+        // 宝箱主体
+        const cw = 50;
+        const ch = 35;
+        const cx2 = 0;
+        const cy2 = 0;
+
+        // 箱体
+        const boxGrad = ctx.createLinearGradient(0, -ch / 2, 0, ch / 2);
+        boxGrad.addColorStop(0, '#8B6914');
+        boxGrad.addColorStop(0.3, '#DAA520');
+        boxGrad.addColorStop(0.6, '#B8860B');
+        boxGrad.addColorStop(1, '#6B4E0A');
+        ctx.fillStyle = boxGrad;
+        ctx.beginPath();
+        this._roundRect(ctx, cx2 - cw / 2, cy2 - ch / 2, cw, ch, 5);
+        ctx.fill();
+
+        // 箱盖
+        const lidGrad = ctx.createLinearGradient(0, -ch / 2 - 6, 0, -ch / 2 + 8);
+        lidGrad.addColorStop(0, '#DAA520');
+        lidGrad.addColorStop(0.5, '#F0C040');
+        lidGrad.addColorStop(1, '#B8860B');
+        ctx.fillStyle = lidGrad;
+        ctx.beginPath();
+        this._roundRect(ctx, cx2 - cw / 2 - 2, cy2 - ch / 2 - 6, cw + 4, 14, 5);
+        ctx.fill();
+
+        // 锁扣
+        ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(cx2, cy2 - ch / 2, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 边框
+        ctx.strokeStyle = '#FFD700';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        this._roundRect(ctx, cx2 - cw / 2, cy2 - ch / 2, cw, ch, 5);
+        ctx.stroke();
+
+        // 光芒
+        ctx.restore();
+    }
+
+    _roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+    }
+}
