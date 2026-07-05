@@ -97,41 +97,53 @@ class ParticleSystem {
     }
 
     // 蒸汽粒子更新
-    updateSteam(dt, cauldronState) {
-        if (!cauldronState.visible || (cauldronState.sinking && cauldronState.sinkProgress > 0.5)) {
-            // 关停所有蒸汽粒子
-            for (const p of this.steam) {
-                if (p.active) { p.alpha -= 3 * dt; if (p.alpha <= 0) p.active = false; }
-            }
+    updateSteam(dt, cauldronState, gamePhase) {
+        // 大锅不可见或非游戏阶段时停止蒸汽
+        if (!cauldronState.visible || gamePhase === 'title' || gamePhase === 'gameOver' || gamePhase === 'gameWin') {
+            for (const p of this.steam) { p.active = false; }
+            this._steamTimer = 0;
             return;
         }
 
         const cx = LAYOUT.CAULDRON_CENTER_X + cauldronState.shakeX;
         const baseY = cauldronState.y + cauldronState.shakeY;
-        const emitRate = 0.8 + cauldronState.boilIntensity * 3;
+        const activeCount = this.steam.filter(p => p.active).length;
+        const maxActive = Math.floor(PARTICLES.STEAM_COUNT * 0.5);
 
+        // 更新现有粒子
         for (const p of this.steam) {
-            if (p.active) {
-                p.update(dt);
-                // 向上飘动
-                p.vy += (-20 - cauldronState.boilIntensity * 40) * dt;
-                p.vx += (Math.random() - 0.5) * 30 * dt;
-                // 大小减小
-                p.size += 5 * dt;
-                if (p.y < baseY - 60 || p.life > p.maxLife) {
-                    p.active = false;
+            if (!p.active) continue;
+            p.update(dt);
+            p.vy += (-10 - cauldronState.boilIntensity * 15) * dt;
+            p.vx += (Math.random() - 0.5) * 10 * dt;
+            p.size += 2 * dt;
+            if (p.y < baseY - 40 || p.life > p.maxLife) {
+                p.active = false;
+            }
+        }
+
+        // 用时间累加器保证最低发射频率，避免概率波动导致粒子消失
+        if (!this._steamTimer) this._steamTimer = 0;
+        const boilBonus = cauldronState.boilIntensity > 0.1 ? cauldronState.boilIntensity * 0.5 : 0;
+        const emitInterval = 1 / (0.6 + boilBonus); // 正常约1.7秒一个，沸腾时更快
+        this._steamTimer += dt;
+
+        if (this._steamTimer >= emitInterval && activeCount < maxActive) {
+            this._steamTimer = 0;
+            // 找一个空闲粒子
+            for (const p of this.steam) {
+                if (!p.active) {
+                    p.init(
+                        cx + (Math.random() - 0.5) * LAYOUT.CAULDRON_WIDTH * 0.6,
+                        baseY + 12 + Math.random() * 3,
+                        (Math.random() - 0.5) * 8,
+                        -10 - Math.random() * 15,
+                        3 + Math.random() * 6,
+                        'rgba(200,200,210,0.25)',
+                        1000 + Math.random() * 600
+                    );
+                    break;
                 }
-            } else if (Math.random() < emitRate * dt) {
-                const x = cx + (Math.random() - 0.5) * LAYOUT.CAULDRON_WIDTH * 0.8;
-                const y = baseY + 15 + Math.random() * 5;
-                p.init(
-                    x, y,
-                    (Math.random() - 0.5) * 20,
-                    -20 - Math.random() * 30,
-                    6 + Math.random() * 12,
-                    'rgba(200,200,210,0.5)',
-                    1500 + Math.random() * 1000
-                );
             }
         }
     }

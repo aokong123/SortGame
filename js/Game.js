@@ -93,7 +93,7 @@ class Game {
         this._updateMaxScroll();
 
         // 更新蒸汽粒子
-        this.particles.updateSteam(dt, this.state.cauldron);
+        this.particles.updateSteam(dt, this.state.cauldron, this.state.phase);
 
         // 更新其他粒子
         this.particles.update(dt);
@@ -188,12 +188,7 @@ class Game {
             platform.slots[nextSlot].color = potion.color;
             platform.filledCount++;
 
-            // 液体晃动初始冲击
-            const impulse = (Math.random() > 0.5 ? 1 : -1) *
-                (SLOSH.IMPULSE_MIN + Math.random() * (SLOSH.IMPULSE_MAX - SLOSH.IMPULSE_MIN));
-            potion.liquidVelocity = impulse;
-            // 瓶身晃动脉冲
-            potion.wobbleVelocity = (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.05);
+            // 晃动由 AnimFactory.createJump 的 onComplete 处理
 
             if (this.state.isPlatformFull()) {
                 // 进入校验阶段
@@ -322,17 +317,17 @@ class Game {
 
                 this._updateMaxScroll();
 
-                // 重新生成错误药瓶
+                // 重新生成错误药瓶（暂存，等平台动画结束后入场）
                 const reSpawnPotions = [];
                 for (const wp of wrongPotions) {
-                    wp.potion.visible = true;
+                    wp.potion.visible = false;
                     wp.potion.alpha = 1;
                     wp.potion.scale = 1;
                     wp.potion.platformSlotIndex = -1;
                     wp.potion.state = 'idle';
                     reSpawnPotions.push(wp.potion);
                 }
-                this._spawnPotionsOnBottom(reSpawnPotions);
+                this._pendingEnterPotions = reSpawnPotions;
             },
         });
 
@@ -358,42 +353,39 @@ class Game {
             },
         });
 
-        // 入场动画（错误药瓶从右侧滑入）
+        // 入场动画（错误药瓶在平台上升完成后从右侧滑入）
         this.animManager.enqueue({
             duration: ANIM.ENTER_DURATION,
             easing: Easing.easeOutCubic,
             onStart: () => {
-                for (const wp of wrongPotions) {
-                    wp.potion.state = 'entering';
-                    wp.potion.x = LAYOUT.ENTRY_START_X;
-                    wp.potion.visible = true;
+                // 平台动画结束后才让药瓶出现在底部
+                if (this._pendingEnterPotions) {
+                    this._spawnPotionsOnBottom(this._pendingEnterPotions);
+                    this._pendingEnterPotions = null;
+                }
+                for (const p of this.state.bottomPotions) {
+                    p.state = 'entering';
+                    p.x = LAYOUT.ENTRY_START_X;
+                    p.visible = true;
                 }
             },
             onUpdate: (t, et) => {
-                for (const wp of wrongPotions) {
-                    const potion = wp.potion;
-                    // 计算底部目标位置
-                    const idx = this.state.bottomPotions.indexOf(potion);
-                    if (idx >= 0) {
-                        const targetX = this._getBottomPotionX(idx, this.state.bottomPotions.length);
-                        potion.x = LAYOUT.ENTRY_START_X + (targetX - LAYOUT.ENTRY_START_X) * et;
-                    }
+                for (let i = 0; i < this.state.bottomPotions.length; i++) {
+                    const potion = this.state.bottomPotions[i];
+                    const targetX = this._getBottomPotionX(i, this.state.bottomPotions.length);
+                    potion.x = LAYOUT.ENTRY_START_X + (targetX - LAYOUT.ENTRY_START_X) * et;
                 }
             },
             onComplete: () => {
-                for (const wp of wrongPotions) {
-                    wp.potion.state = 'idle';
-                    wp.potion.entering = false;
-                    // 精确定位
-                    const idx = this.state.bottomPotions.indexOf(wp.potion);
-                    if (idx >= 0) {
-                        wp.potion.x = this._getBottomPotionX(idx, this.state.bottomPotions.length);
-                    }
-                    wp.potion.y = LAYOUT.BOTTOM_PLATFORM_Y + LAYOUT.BOTTOM_PLATFORM_HEIGHT / 2 + LAYOUT.POTION_HEIGHT / 2 - 5;
+                for (let i = 0; i < this.state.bottomPotions.length; i++) {
+                    const potion = this.state.bottomPotions[i];
+                    potion.state = 'idle';
+                    potion.entering = false;
+                    potion.x = this._getBottomPotionX(i, this.state.bottomPotions.length);
+                    potion.y = LAYOUT.BOTTOM_PLATFORM_Y + LAYOUT.BOTTOM_PLATFORM_HEIGHT / 2 + LAYOUT.POTION_HEIGHT / 2 - 5;
                 }
                 this.state.phase = 'playing';
 
-                // 检查步数
                 if (this.state.remainingSteps <= 0) {
                     this._gameOver();
                 }
@@ -621,6 +613,7 @@ class Game {
         this.state.cauldron.shakeX = 0;
         this.state.cauldron.shakeY = 0;
         this.state.cauldron.boilIntensity = 0;
+        this.state.cauldron.sinking = false;
         this.state.cauldron.sinkProgress = 0;
         this.state.chest.visible = false;
 
@@ -723,8 +716,8 @@ class Game {
     _updateMaxScroll() {
         const n = this.state.platforms.length;
         const baseY = LAYOUT.SCROLL_BOTTOM - LAYOUT.PLATFORM_HEIGHT - 10;
-        // 第一个平台顶部滚动到视口顶部(SCROLL_TOP)需要的偏移量
-        const maxScroll = Math.max(0, (n - 1) * LAYOUT.PLATFORM_SPACING - (baseY - LAYOUT.SCROLL_TOP - LAYOUT.PLATFORM_HEIGHT));
+        // 第一个平台(top edge)滚动到视口顶部(SCROLL_TOP)需要的偏移量
+        const maxScroll = Math.max(0, (n - 1) * LAYOUT.PLATFORM_SPACING - (baseY - LAYOUT.SCROLL_TOP));
         this.state.scrollState.maxScroll = maxScroll;
     }
 

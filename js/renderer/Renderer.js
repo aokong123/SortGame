@@ -51,7 +51,7 @@ class Renderer {
                     if (potion && potion.state === 'onPlatform') {
                         const slotWidth = (LAYOUT.PLATFORM_WIDTH - LAYOUT.PLATFORM_SLOT_PADDING * 2) / state.slotCount;
                         const sx = LAYOUT.PLATFORM_LEFT + LAYOUT.PLATFORM_SLOT_PADDING + slotWidth * s + slotWidth / 2;
-                        const sy = platY + LAYOUT.PLATFORM_HEIGHT - 5 - scrollState.offsetY;
+                        const sy = platY + LAYOUT.PLATFORM_HEIGHT - 5 + scrollState.offsetY;
 
                         // 临时设置药瓶位置用于渲染
                         const origX = potion.x;

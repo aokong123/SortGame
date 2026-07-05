@@ -18,19 +18,19 @@ class AnimFactory {
             onUpdate: (t, et) => {
                 // 水平匀速，垂抛物线
                 potion.x = startX + dx * et;
-                // 抛物线：y = startY + dy*t - peak * (1 - (2t-1)^2) 简化为 sin 型
                 const parabola = Math.sin(t * Math.PI);
                 potion.y = startY + dy * t - peak * parabola;
-                // 旋转微调
+                // 飞行中仅液体随抛物线晃动，瓶身不晃（着陆后才晃）
                 potion.liquidVelocity = 3 * parabola;
             },
             onComplete: () => {
                 potion.x = endX;
                 potion.y = endY;
-                // 着陆冲击 → 液体晃动
+                // 着陆冲击 → 液体晃动 + 瓶身晃动
                 const impulse = (Math.random() > 0.5 ? 1 : -1) *
                     (SLOSH.IMPULSE_MIN + Math.random() * (SLOSH.IMPULSE_MAX - SLOSH.IMPULSE_MIN));
                 potion.liquidVelocity = impulse;
+                potion.wobbleVelocity = (Math.random() > 0.5 ? 1 : -1) * (0.04 + Math.random() * 0.06);
             },
         };
     }

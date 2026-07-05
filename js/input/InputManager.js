@@ -114,8 +114,8 @@ class InputManager {
         if (this.scrollState && this.totalMovement > SCROLL.CLICK_THRESHOLD) {
             this.scrolling = true;
             const scrollDy = screenY - this.scrollState.lastTouchY;
-            this.scrollState.offsetY -= scrollDy;
-            this.scrollState.velocity = -scrollDy / 16; // 近似速度
+            this.scrollState.offsetY += scrollDy;
+            this.scrollState.velocity = scrollDy / 16;
             this.scrollState.lastTouchY = screenY;
 
             // 橡皮筋

@@ -1,6 +1,6 @@
 class PlatformRenderer {
     render(ctx, platform, y, slotCount, isActive, scrollOffsetY) {
-        const platY = y - scrollOffsetY;
+        const platY = y + scrollOffsetY;
         const x = LAYOUT.PLATFORM_LEFT;
         const w = LAYOUT.PLATFORM_WIDTH;
         const h = LAYOUT.PLATFORM_HEIGHT;

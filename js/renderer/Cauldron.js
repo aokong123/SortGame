@@ -8,17 +8,25 @@ class CauldronRenderer {
         const h = LAYOUT.CAULDRON_HEIGHT;
         const sinkProgress = state.cauldron.sinkProgress || 0;
 
-        // 锅身主体高度（含下沉偏移）
-        const bodyTop = baseY + 20;
-        const bodyBottom = baseY + h;
+        // 锅底线（固定，下沉时不变）
+        const floorY = LAYOUT.CAULDRON_TOP_Y + h;
 
+        // === 用 clip 裁剪锅体到地板上方，下沉时锅体自然被地板"吞没" ===
         ctx.save();
 
-        // --- 锅口部分（始终可见，在 mask 上方） ---
-        const rimWidth = w * 0.9;
-        const rimY = baseY + 18;
+        // 只在地板线以上区域渲染大锅
+        ctx.beginPath();
+        ctx.rect(0, 0, DESIGN_W, floorY);
+        ctx.clip();
+
+        // 整体下沉偏移
+        const sinkOffset = sinkProgress * (h + 50);
+        const bodyTop = baseY + 20 + sinkOffset;
+        const bodyBottom = baseY + h + sinkOffset;
+        const rimY = baseY + 18 + sinkOffset;
 
         // 锅口内壁
+        const rimWidth = w * 0.9;
         const rimGrad = ctx.createRadialGradient(cx, rimY, rimWidth * 0.05, cx, rimY - 3, rimWidth * 0.45);
         rimGrad.addColorStop(0, '#2a1a0a');
         rimGrad.addColorStop(0.4, '#1a0a00');
@@ -49,18 +57,8 @@ class CauldronRenderer {
         ctx.arc(cx, rimY, rimWidth / 2 - 2, -Math.PI * 0.7, -Math.PI * 0.3);
         ctx.stroke();
 
-        ctx.restore();
-
-        // --- 锅身 + 地板 mask：锅身在下层，mask 在上层盖住锅底 ---
-        ctx.save();
-
-        // 锅身主体（会随 sinkProgress 向下位移）
-        const sinkOffset = sinkProgress * (h + 40);
-        const renderBodyTop = bodyTop + sinkOffset;
-        const renderBodyBottom = bodyBottom + sinkOffset;
-
-        // 锅身 - 金属质感
-        const bodyGrad = ctx.createLinearGradient(0, renderBodyTop, 0, renderBodyBottom);
+        // 锅身主体
+        const bodyGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
         bodyGrad.addColorStop(0, '#5a4a3a');
         bodyGrad.addColorStop(0.15, '#8a7a6a');
         bodyGrad.addColorStop(0.3, '#6b5b4b');
@@ -69,51 +67,32 @@ class CauldronRenderer {
         bodyGrad.addColorStop(1, '#3a2a1a');
         ctx.fillStyle = bodyGrad;
         ctx.beginPath();
-        this._cauldronPath(ctx, cx, renderBodyTop, w, h - 20, w * 0.65);
+        this._cauldronPath(ctx, cx, bodyTop, w, h - 20, w * 0.65);
         ctx.fill();
-
-        // 锅身边框
         ctx.strokeStyle = 'rgba(200,170,130,0.4)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        this._cauldronPath(ctx, cx, renderBodyTop, w, h - 20, w * 0.65);
+        this._cauldronPath(ctx, cx, bodyTop, w, h - 20, w * 0.65);
         ctx.stroke();
 
         // 把手
-        this._drawHandle(ctx, cx - w / 2 - 5, renderBodyTop + 20, -1);
-        this._drawHandle(ctx, cx + w / 2 + 5, renderBodyTop + 20, 1);
+        this._drawHandle(ctx, cx - w / 2 - 5, bodyTop + 20, -1);
+        this._drawHandle(ctx, cx + w / 2 + 5, bodyTop + 20, 1);
 
         // 锅脚
         for (let i = -1; i <= 1; i++) {
-            this._drawFoot(ctx, cx + i * w * 0.22, renderBodyBottom);
+            this._drawFoot(ctx, cx + i * w * 0.22, bodyBottom);
         }
 
-        // 地板 mask：盖在锅底位置，遮住下沉的锅体
-        const floorY = bodyBottom;
-        const floorGrad = ctx.createLinearGradient(0, floorY - 15, 0, floorY + 40);
-        floorGrad.addColorStop(0, 'rgba(26,26,46,0)');
-        floorGrad.addColorStop(0.3, 'rgba(26,26,46,0.9)');
-        floorGrad.addColorStop(0.5, '#1a1a2e');
-        floorGrad.addColorStop(1, '#16213e');
-        ctx.fillStyle = floorGrad;
-        ctx.fillRect(0, floorY - 15, DESIGN_W, 80);
+        ctx.restore();
 
-        // 地板纹理线
+        // === 地板分界线（装饰，不影响其他元素）===
         ctx.strokeStyle = 'rgba(255,255,255,0.06)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(0, floorY);
         ctx.lineTo(DESIGN_W, floorY);
         ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(200,180,150,0.15)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, floorY + 1);
-        ctx.lineTo(DESIGN_W, floorY + 1);
-        ctx.stroke();
-
-        ctx.restore();
 
         // 宝箱渲染
         if (state.chest.visible) {
