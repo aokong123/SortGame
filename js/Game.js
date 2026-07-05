@@ -271,7 +271,9 @@ class Game {
 
         for (let i = 0; i < platform.slots.length; i++) {
             const slot = platform.slots[i];
-            const isCorrect = shouldIntervene || (slot.color === this.state.targetSequence[i] && !slot.isStain);
+            // DDA 放水时只接受当前平台上有药瓶的位置，已染色（之前失败）的位置不算正确
+            const ddaPass = shouldIntervene && !slot.isStain && slot.potionId !== null;
+            const isCorrect = ddaPass || (slot.color === this.state.targetSequence[i] && !slot.isStain);
             results.push({ index: i, color: slot.color, isCorrect });
         }
 
