@@ -154,18 +154,23 @@ class AnimFactory {
         };
     }
 
-    // 大锅下沉
-    static createCauldronSink(cauldronState, startY, endY) {
+    // 大锅下沉（整体向下位移，被地板 mask 遮住）
+    static createCauldronSink(cauldronState) {
+        const startY = LAYOUT.CAULDRON_TOP_Y;
+        const endY = LAYOUT.CAULDRON_TOP_Y + LAYOUT.CAULDRON_HEIGHT + 40;
         return {
             duration: ANIM.CLEAR_SINK,
             easing: Easing.easeInQuad,
             onStart: () => {
                 cauldronState.sinking = true;
+                cauldronState.sinkProgress = 0;
             },
             onUpdate: (t, et) => {
+                cauldronState.sinkProgress = et;
                 cauldronState.y = startY + (endY - startY) * et;
             },
             onComplete: () => {
+                cauldronState.sinkProgress = 1;
                 cauldronState.y = endY;
                 cauldronState.visible = false;
             },
@@ -173,7 +178,9 @@ class AnimFactory {
     }
 
     // 大锅升起
-    static createCauldronRise(cauldronState, startY, endY) {
+    static createCauldronRise(cauldronState) {
+        const startY = LAYOUT.CAULDRON_TOP_Y + LAYOUT.CAULDRON_HEIGHT + 40;
+        const endY = LAYOUT.CAULDRON_TOP_Y;
         return {
             duration: ANIM.CLEAR_CAULDRON_RISE,
             easing: Easing.easeOutBounce,
@@ -181,12 +188,15 @@ class AnimFactory {
                 cauldronState.visible = true;
                 cauldronState.sinking = false;
                 cauldronState.y = startY;
+                cauldronState.sinkProgress = 1;
             },
             onUpdate: (t, et) => {
+                cauldronState.sinkProgress = 1 - et;
                 cauldronState.y = startY + (endY - startY) * et;
             },
             onComplete: () => {
                 cauldronState.y = endY;
+                cauldronState.sinkProgress = 0;
                 cauldronState.boilIntensity = 0;
                 cauldronState.shakeX = 0;
                 cauldronState.shakeY = 0;

@@ -43,6 +43,7 @@ class GameState {
             shakeY: 0,
             boilIntensity: 0,
             sinking: false,
+            sinkProgress: 0,
         };
 
         // 宝箱
@@ -135,5 +136,8 @@ class PotionData {
         this.liquidVelocity = 0;
         // 入场动画
         this.entering = false;
+        // 瓶身晃动
+        this.wobbleAngle = 0;
+        this.wobbleVelocity = 0;
     }
 }

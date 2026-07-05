@@ -98,9 +98,11 @@ class ParticleSystem {
 
     // 蒸汽粒子更新
     updateSteam(dt, cauldronState) {
-        if (!cauldronState.visible) {
-            // 停用所有蒸汽
-            for (const p of this.steam) p.active = false;
+        if (!cauldronState.visible || (cauldronState.sinking && cauldronState.sinkProgress > 0.5)) {
+            // 关停所有蒸汽粒子
+            for (const p of this.steam) {
+                if (p.active) { p.alpha -= 3 * dt; if (p.alpha <= 0) p.active = false; }
+            }
             return;
         }
 

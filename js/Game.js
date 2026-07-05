@@ -192,9 +192,8 @@ class Game {
             const impulse = (Math.random() > 0.5 ? 1 : -1) *
                 (SLOSH.IMPULSE_MIN + Math.random() * (SLOSH.IMPULSE_MAX - SLOSH.IMPULSE_MIN));
             potion.liquidVelocity = impulse;
-
-            // 重新排列底部剩余药瓶位置
-            this._positionBottomPotions();
+            // 瓶身晃动脉冲
+            potion.wobbleVelocity = (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.05);
 
             if (this.state.isPlatformFull()) {
                 // 进入校验阶段
@@ -264,7 +263,7 @@ class Game {
             this.animManager.enqueueParallel(shatterAnims);
         }
 
-        // 破碎完成后处理
+        // 破碎完成后处理（标记污渍 + 创建新平台）
         this.animManager.enqueue({
             duration: 200,
             onComplete: () => {
@@ -280,18 +279,28 @@ class Game {
                     }
                 }
 
+                // 记录旧 Y 用于上升动画
+                this._riseOldYs = this.state.platforms.map(p => p.y);
+
                 // 创建新平台
                 const newPlatform = new PlatformData(this.state.platforms.length, this.state.slotCount);
 
-                // 复制正确位置的瓶子到新平台
+                // 复制正确位置的瓶子 → 创建新 PotionData（不共享 potionId）
                 for (const r of results) {
                     if (r.isCorrect) {
+                        const copyId = `p_copy_${this.state.platforms.length}_${r.index}`;
+                        const copyPotion = new PotionData(copyId, r.color);
+                        copyPotion.state = 'onPlatform';
+                        copyPotion.visible = true;
+                        copyPotion.platformSlotIndex = r.index;
+                        this.state.potions.push(copyPotion);
+
                         newPlatform.slots[r.index] = {
                             color: r.color,
                             isCorrect: true,
                             isStain: false,
                             isCopy: true,
-                            potionId: platform.slots[r.index].potionId,
+                            potionId: copyId,
                         };
                         newPlatform.filledCount++;
                     }
@@ -299,19 +308,21 @@ class Game {
 
                 this.state.platforms.push(newPlatform);
                 this.state.activePlatformIndex = this.state.platforms.length - 1;
-
-                // 更新平台 Y 位置
-                for (let i = 0; i < this.state.platforms.length; i++) {
-                    this.state.platforms[i].y = this.state.getPlatformY(i);
-                }
-
-                // 平台已完成且不是新平台
                 platform.completed = true;
 
-                // 更新 maxScroll
+                // 计算目标 Y 位置
+                this._riseNewYs = this.state.platforms.map((p, i) => this.state.getPlatformY(i));
+
+                // 所有平台暂回旧 Y（待动画过渡），新平台从下方开始
+                for (let i = 0; i < this.state.platforms.length; i++) {
+                    this.state.platforms[i].y = (i < this._riseOldYs.length)
+                        ? this._riseOldYs[i]
+                        : this._riseOldYs[this._riseOldYs.length - 1] + LAYOUT.PLATFORM_SPACING;
+                }
+
                 this._updateMaxScroll();
 
-                // 重新生成错误药瓶 → 入场
+                // 重新生成错误药瓶
                 const reSpawnPotions = [];
                 for (const wp of wrongPotions) {
                     wp.potion.visible = true;
@@ -325,7 +336,29 @@ class Game {
             },
         });
 
-        // 入场动画
+        // 平台上升动画（所有平台并行过渡到新 Y）
+        this.animManager.enqueue({
+            duration: ANIM.RISE_DURATION,
+            easing: Easing.easeOutCubic,
+            onUpdate: (t, et) => {
+                if (!this._riseNewYs || !this._riseOldYs) return;
+                for (let i = 0; i < this.state.platforms.length; i++) {
+                    const startY = i < this._riseOldYs.length
+                        ? this._riseOldYs[i]
+                        : this._riseOldYs[this._riseOldYs.length - 1] + LAYOUT.PLATFORM_SPACING;
+                    this.state.platforms[i].y = startY + (this._riseNewYs[i] - startY) * et;
+                }
+            },
+            onComplete: () => {
+                if (this._riseNewYs) {
+                    for (let i = 0; i < this.state.platforms.length; i++) {
+                        this.state.platforms[i].y = this._riseNewYs[i];
+                    }
+                }
+            },
+        });
+
+        // 入场动画（错误药瓶从右侧滑入）
         this.animManager.enqueue({
             duration: ANIM.ENTER_DURATION,
             easing: Easing.easeOutCubic,
@@ -443,10 +476,9 @@ class Game {
         // 阶段6：宝箱展示
         this.animManager.delay(ANIM.CLEAR_CHEST_HOLD);
 
-        // 阶段7：大锅沉入
-        const sinkEndY = DESIGN_H + 50;
+        // 阶段7：大锅从锅底下沉入地板
         this.animManager.enqueue(
-            AnimFactory.createCauldronSink(this.state.cauldron, LAYOUT.CAULDRON_TOP_Y, sinkEndY)
+            AnimFactory.createCauldronSink(this.state.cauldron)
         );
 
         // 阶段8：宝箱渐消
@@ -459,7 +491,7 @@ class Game {
 
         // 阶段10：大锅升起，进入下一关
         this.animManager.enqueue(
-            AnimFactory.createCauldronRise(this.state.cauldron, sinkEndY, LAYOUT.CAULDRON_TOP_Y)
+            AnimFactory.createCauldronRise(this.state.cauldron)
         );
 
         this.animManager.start(() => {
@@ -469,11 +501,10 @@ class Game {
             } else {
                 this.state.currentLevel++;
                 this._initLevel();
-                // 如果步数已耗尽，下一关直接结束
                 if (this.state.remainingSteps <= 0) {
                     this._gameOver();
                 } else {
-                    this.state.phase = 'playing';
+                    this._beginBottomEntry();
                 }
             }
         });
@@ -486,7 +517,7 @@ class Game {
         this.state.reset();
         this.state.currentLevel = 0;
         this._initLevel();
-        this.state.phase = 'playing';
+        this._beginBottomEntry();
     }
 
     _restart() {
@@ -494,7 +525,49 @@ class Game {
         this.state.reset();
         this.state.currentLevel = 0;
         this._initLevel();
-        this.state.phase = 'playing';
+        this._beginBottomEntry();
+    }
+
+    _beginBottomEntry() {
+        this.state.phase = 'animating';
+        this.animManager.clear();
+        // 让所有底部药瓶可见并开始入场动画
+        for (const p of this.state.bottomPotions) {
+            p.visible = true;
+        }
+        const anim = AnimFactory.createEnter(
+            this.state.bottomPotions[0], // 代表，onUpdate中处理所有
+            0, 0
+        );
+        this.animManager.enqueue({
+            duration: ANIM.ENTER_DURATION,
+            easing: Easing.easeOutCubic,
+            onStart: () => {
+                for (const p of this.state.bottomPotions) {
+                    p.state = 'entering';
+                    p.visible = true;
+                }
+            },
+            onUpdate: (t, et) => {
+                for (let i = 0; i < this.state.bottomPotions.length; i++) {
+                    const p = this.state.bottomPotions[i];
+                    const targetX = this._getBottomPotionX(i, this.state.bottomPotions.length);
+                    p.x = LAYOUT.ENTRY_START_X + (targetX - LAYOUT.ENTRY_START_X) * et;
+                }
+            },
+            onComplete: () => {
+                for (let i = 0; i < this.state.bottomPotions.length; i++) {
+                    const p = this.state.bottomPotions[i];
+                    p.x = this._getBottomPotionX(i, this.state.bottomPotions.length);
+                    p.state = 'idle';
+                }
+                this.state.phase = 'playing';
+                if (this.state.remainingSteps <= 0) {
+                    this._gameOver();
+                }
+            },
+        });
+        this.animManager.start();
     }
 
     _initLevel() {
@@ -513,19 +586,23 @@ class Game {
             bottomOrder[1] = temp;
         }
 
-        // 创建药瓶
+        // 创建药瓶（初始不可见，后续通过入场动画显示）
         this.state.potions = [];
         this.state.bottomPotions = [];
         bottomOrder.forEach((color, i) => {
             const potion = new PotionData(`p_${i}`, color);
             potion.state = 'idle';
-            potion.visible = true;
+            potion.visible = false;
             this.state.potions.push(potion);
             this.state.bottomPotions.push(potion);
         });
 
-        // 计算底部药瓶位置
+        // 计算底部药瓶目标位置
         this._positionBottomPotions();
+        // 初始位置设在右侧屏幕外
+        for (const p of this.state.bottomPotions) {
+            p.x = LAYOUT.ENTRY_START_X;
+        }
 
         // 创建第一个平台
         this.state.platforms = [];
@@ -544,6 +621,7 @@ class Game {
         this.state.cauldron.shakeX = 0;
         this.state.cauldron.shakeY = 0;
         this.state.cauldron.boilIntensity = 0;
+        this.state.cauldron.sinkProgress = 0;
         this.state.chest.visible = false;
 
         // 重置滚动
@@ -615,6 +693,19 @@ class Game {
             potion.liquidVelocity = 0;
             potion.liquidOffset = 0;
         }
+
+        // 瓶身晃动（与液体晃动相同的弹簧-阻尼模型，但参数不同）
+        const wStiffness = 40;
+        const wDamping = 6;
+        const wForce = -wStiffness * (potion.wobbleAngle || 0) - wDamping * (potion.wobbleVelocity || 0);
+        potion.wobbleVelocity = (potion.wobbleVelocity || 0) + wForce * dt;
+        potion.wobbleAngle = (potion.wobbleAngle || 0) + potion.wobbleVelocity * dt;
+        potion.wobbleAngle = Math.max(-0.08, Math.min(0.08, potion.wobbleAngle));
+
+        if (Math.abs(potion.wobbleVelocity) < 0.005 && Math.abs(potion.wobbleAngle) < 0.001) {
+            potion.wobbleVelocity = 0;
+            potion.wobbleAngle = 0;
+        }
     }
 
     _clampScroll() {
@@ -630,9 +721,10 @@ class Game {
     }
 
     _updateMaxScroll() {
-        const totalPlatforms = this.state.platforms.length;
-        const platformsHeight = totalPlatforms * LAYOUT.PLATFORM_SPACING;
-        const maxScroll = Math.max(0, platformsHeight - LAYOUT.SCROLL_HEIGHT + LAYOUT.PLATFORM_HEIGHT + 30);
+        const n = this.state.platforms.length;
+        const baseY = LAYOUT.SCROLL_BOTTOM - LAYOUT.PLATFORM_HEIGHT - 10;
+        // 第一个平台顶部滚动到视口顶部(SCROLL_TOP)需要的偏移量
+        const maxScroll = Math.max(0, (n - 1) * LAYOUT.PLATFORM_SPACING - (baseY - LAYOUT.SCROLL_TOP - LAYOUT.PLATFORM_HEIGHT));
         this.state.scrollState.maxScroll = maxScroll;
     }
 
